@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Habits">
+<meta name="theme-color" content="#121417">
+<title>Habit streaks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Data lives in a private GitHub repo as CSV:
+   habits.csv  -> id,name,target,order   (target 7 = daily, 1-6 = times per week)
+   log.csv     -> date,habit_id          (one row per completed habit per day)   */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--card:light-dark(#f3f4f2,#1c1f23);--ink:light-dark(#121417,#f2f2ee);--mute:light-dark(#5d636a,#a3a9ae);--line:light-dark(#dfe2df,#2c3136);--acc:#ff5a36;--done:light-dark(#0f4c5c,#2c7a8c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:620px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px 48px}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}
+.hd h1{font-size:clamp(32px,8vw,44px)}
+.date{color:var(--mute);font-size:14px;margin-top:6px}
+.pill{background:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:44px;font-size:14px}
+.btns{display:flex;gap:8px}
+.prog{display:flex;align-items:center;gap:12px;margin:4px 0 8px}
+.bar{flex:1;height:10px;border-radius:99px;background:var(--card);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.cnt{font-weight:600;font-size:15px;white-space:nowrap}
+.sync{font-size:12px;color:var(--mute);margin-bottom:18px;min-height:18px}
+.sync.err{color:var(--acc)}
+.list{display:grid;gap:12px}
+.h{background:var(--card);border-radius:18px;padding:14px 14px 12px}
+.row{display:flex;align-items:center;gap:12px}
+.info{flex:1}
+.nm{font-weight:600;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.meta{color:var(--mute);font-size:13px;margin-top:2px}
+.stk{text-align:center;min-width:56px}
+.stk b{display:block;font-family:"Inter Tight",sans-serif;font-size:30px;line-height:1;color:var(--acc)}
+.stk b.zero{color:var(--mute)}
+.stk span{font-size:11px;color:var(--mute)}
+.tick{width:56px;height:56px;border-radius:16px;border:2px solid var(--line);background:var(--bg);display:grid;place-items:center;flex:none}
+.tick svg{width:26px;height:26px;stroke:var(--mute);fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.tick.on{background:var(--done);border-color:var(--done)}
+.tick.on svg{stroke:#fff}
+.dots{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;margin-top:12px}
+.dot{aspect-ratio:1;border-radius:6px;border:0;background:var(--line);padding:0;min-height:18px}
+.dot.on{background:var(--done)}
+.dot.today{outline:2px solid var(--acc);outline-offset:1px}
+.dlab{display:flex;justify-content:space-between;color:var(--mute);font-size:11px;margin-top:4px}
+.rm{display:none;margin-top:10px;background:none;border:1px solid var(--acc);color:var(--acc);border-radius:999px;padding:6px 14px;min-height:40px;font-size:14px}
+body.editing .rm{display:inline-block}
+.empty,.setup{background:var(--card);border-radius:18px;padding:22px}
+.empty{text-align:center}
+.empty p{margin:0 0 14px;color:var(--mute)}
+.primary{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:12px 22px;min-height:48px;font-weight:600}
+.add{margin-top:28px;border-top:1px solid var(--line);padding-top:20px}
+.add h2,.setup h2{font-size:22px;margin-bottom:12px}
+form.grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+input,select{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;font-size:16px;min-height:48px;width:100%}
+form.grid .primary{grid-column:1/-1}
+.setup label{display:block;font-size:14px;font-weight:600;margin:12px 0 6px}
+.setup p{color:var(--mute);font-size:14px;margin:0 0 6px}
+.setup .primary{margin-top:16px;width:100%}
+.note{color:var(--mute);font-size:13px;margin-top:18px}
+a{color:var(--done)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="hd">
+  <div><h1>Today</h1><div class="date" id="date"></div></div>
+  <div class="btns">
+    <button class="pill" id="editBtn" type="button" aria-pressed="false">Edit</button>
+    <button class="pill" id="setBtn" type="button">Settings</button>
+  </div>
+</div>
+<div id="app">
+  <div class="prog"><div class="bar"><i id="barFill"></i></div><span class="cnt" id="cnt"></span></div>
+  <div class="sync" id="sync"></div>
+  <div class="list" id="list" aria-live="polite"></div>
+  <section class="add">
+    <h2>Add a habit</h2>
+    <form class="grid" id="addForm">
+      <input id="hname" type="text" placeholder="e.g. Read 10 pages" maxlength="40" aria-label="Habit name" required>
+      <select id="htarget" aria-label="How often">
+        <option value="7">Every day</option><option value="6">6× a week</option><option value="5">5× a week</option>
+        <option value="4">4× a week</option><option value="3">3× a week</option><option value="2">2× a week</option><option value="1">1× a week</option>
+      </select>
+      <button class="primary" type="submit">Add habit</button>
+    </form>
+    <p class="note">Tap the big box to tick off today. Tap a dot to fill in a missed day. Daily habits count streaks in days, others in weeks (Mon–Sun). Every change is a commit to your private repo. <a id="repoLink" href="#" target="_blank" rel="noopener">View data on GitHub</a></p>
+  </section>
+</div>
+
+<section class="setup" id="setup" hidden>
+  <h2>Connect your data repo</h2>
+  <p>Your habits are saved as CSV files in a private GitHub repo. The token is stored only in this browser.</p>
+  <form id="setForm">
+    <label for="owner">GitHub username</label><input id="owner" autocomplete="off" autocapitalize="off" required>
+    <label for="repo">Private data repo</label><input id="repo" value="habit-data" autocomplete="off" autocapitalize="off" required>
+    <label for="branch">Branch</label><input id="branch" value="main" autocomplete="off" autocapitalize="off" required>
+    <label for="token">Fine-grained token (Contents: read and write, this repo only)</label><input id="token" type="password" autocomplete="off" required>
+    <button class="primary" type="submit">Connect</button>
+    <p class="sync" id="setMsg" style="margin-top:10px"></p>
+  </form>
+</section>
+</main>
+
+<script>
+{
+const SUGGESTED=[["Gym",3],["Nutrition on track",7],["Interview prep",5],["Self-compassion line",7],["Small-talk rep",7],["Up on time",7],["Night reflection",7]];
+const CFG="habits-gh-config",CACHE="habits-gh-cache";
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const key=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse=k=>{const[y,m,d]=k.split("-").map(Number);return new Date(y,m-1,d)};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addDays(x,-((x.getDay()+6)%7))};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CHECK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const lsGet=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+/* ---------- CSV ---------- */
+function csvParse(text){
+  const rows=[];let row=[],f="",q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===","){row.push(f);f=""}
+    else if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f=""}
+    else f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>x!==""));
+}
+const cell=v=>{v=String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const csvOut=(head,rows)=>[head,...rows].map(r=>r.map(cell).join(",")).join("\n")+"\n";
+
+/* ---------- GitHub contents API ---------- */
+const b64e=s=>btoa(unescape(encodeURIComponent(s)));
+const b64d=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,""))));
+let cfg=lsGet(CFG,null);
+function api(path,opt={}){
+  return fetch("https://api.github.com/repos/"+encodeURIComponent(cfg.owner)+"/"+encodeURIComponent(cfg.repo)+"/contents/"+path+(opt.method?"":"?ref="+encodeURIComponent(cfg.branch)+"&t="+Date.now()),
+    {...opt,cache:"no-store",headers:{"Authorization":"Bearer "+cfg.token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opt.body?{"Content-Type":"application/json"}:{})}});
+}
+async function getFile(path){
+  const r=await api(path);
+  if(r.status===404)return {text:null,sha:null};
+  if(!r.ok)throw new Error(path+": "+r.status);
+  const j=await r.json();return {text:b64d(j.content||""),sha:j.sha};
+}
+async function putFile(path,text,sha,msg){
+  const r=await api(path,{method:"PUT",body:JSON.stringify({message:msg,content:b64e(text),branch:cfg.branch,...(sha?{sha}:{})})});
+  if(r.status===409||r.status===422)return {conflict:true};
+  if(!r.ok)throw new Error(path+": "+r.status);
+  const j=await r.json();return {sha:j.content.sha};
+}
+
+/* ---------- state ---------- */
+let habits=[];            // {id,name,target,order}
+let log=new Set();        // "date|id"
+let sha={habits:null,log:null};
+let loaded=false;
+let pendingLog=[],pendingHabits=false,saving=false,timer=null;
+
+function toHabits(text){return text?csvParse(text).slice(1).map(r=>({id:r[0],name:r[1],target:Number(r[2])||7,order:Number(r[3])||0})).filter(h=>h.id&&h.name):[]}
+function toLog(text){return new Set(text?csvParse(text).slice(1).filter(r=>r[0]&&r[1]).map(r=>r[0]+"|"+r[1]):[])}
+const habitsCSV=()=>csvOut(["id","name","target","order"],habits.map(h=>[h.id,h.name,h.target,h.order]));
+const logCSV=()=>csvOut(["date","habit_id"],[...log].sort().map(x=>x.split("|")));
+function cache(){lsSet(CACHE,{habits,log:[...log]})}
+function setSync(t,err){const s=$("sync");s.textContent=t;s.classList.toggle("err",!!err)}
+
+async function load(){
+  const c=lsGet(CACHE,null);
+  if(c){habits=c.habits||[];log=new Set(c.log||[]);loaded=true;render()}
+  setSync("Syncing…");
+  try{
+    const [h,l]=await Promise.all([getFile("habits.csv"),getFile("log.csv")]);
+    sha.habits=h.sha;sha.log=l.sha;
+    if(!pendingHabits)habits=toHabits(h.text);
+    const remote=toLog(l.text);pendingLog.forEach(op=>op.on?remote.add(op.k):remote.delete(op.k));log=remote;
+    loaded=true;cache();render();setSync("Synced");
+  }catch(e){console.log(e);loaded=true;render();setSync("Couldn't reach GitHub. Check Settings. Changes will sync when it works.",true)}
+}
+
+function queueSave(){clearTimeout(timer);timer=setTimeout(save,1200);setSync("Saving…")}
+async function save(){
+  if(saving){queueSave();return}
+  saving=true;
+  try{
+    if(pendingHabits){
+      let r=await putFile("habits.csv",habitsCSV(),sha.habits,"Update habits");
+      if(r.conflict){const f=await getFile("habits.csv");sha.habits=f.sha;r=await putFile("habits.csv",habitsCSV(),sha.habits,"Update habits")}
+      if(r.conflict)throw new Error("habits conflict");
+      sha.habits=r.sha;pendingHabits=false;
+    }
+    if(pendingLog.length){
+      const ops=[...pendingLog];
+      const msg=ops.length===1?(ops[0].on?"Done: ":"Undo: ")+ops[0].k.replace("|"," "):"Update "+ops.length+" entries";
+      let r=await putFile("log.csv",logCSV(),sha.log,msg),tries=0;
+      while(r.conflict&&tries++<3){
+        const f=await getFile("log.csv");sha.log=f.sha;const remote=toLog(f.text);
+        pendingLog.forEach(op=>op.on?remote.add(op.k):remote.delete(op.k));log=remote;
+        r=await putFile("log.csv",logCSV(),sha.log,msg);
+      }
+      if(r.conflict)throw new Error("log conflict");
+      sha.log=r.sha;pendingLog=pendingLog.slice(ops.length);
+    }
+    cache();render();setSync("Saved to GitHub");
+  }catch(e){console.log(e);setSync("Not saved yet. Will retry when you make another change, or reopen the page.",true)}
+  saving=false;
+}
+
+/* ---------- streaks ---------- */
+function daysOf(h){const s=new Set();log.forEach(x=>{const[d,id]=x.split("|");if(id===h.id)s.add(d)});return s}
+function weekCount(set,start){let c=0;for(let i=0;i<7;i++)if(set.has(key(addDays(start,i))))c++;return c}
+function streaks(h,set){
+  const t=new Date();
+  if(h.target>=7){
+    let d=set.has(key(t))?t:addDays(t,-1),cur=0;while(set.has(key(d))){cur++;d=addDays(d,-1)}
+    let best=0,run=0,prev=null;[...set].sort().forEach(k=>{run=prev&&key(addDays(parse(prev),1))===k?run+1:1;best=Math.max(best,run);prev=k});
+    return {cur,best,unit:cur===1?"day":"days"};
+  }
+  const tw=monday(t);let w=weekCount(set,tw)>=h.target?tw:addDays(tw,-7),cur=0;
+  while(weekCount(set,w)>=h.target){cur++;w=addDays(w,-7)}
+  let best=0;if(set.size){let run=0;for(let x=monday(parse([...set].sort()[0]));x<=tw;x=addDays(x,7)){if(weekCount(set,x)>=h.target){run++;best=Math.max(best,run)}else run=0}}
+  return {cur,best,unit:cur===1?"week":"weeks"};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const t=new Date(),tk=key(t);
+  $("date").textContent=t.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
+  if(cfg)$("repoLink").href="https://github.com/"+encodeURIComponent(cfg.owner)+"/"+encodeURIComponent(cfg.repo)+"/commits/"+encodeURIComponent(cfg.branch);
+  const list=$("list");
+  if(!loaded){list.innerHTML='<div class="empty"><p>Loading your habits…</p></div>';return}
+  if(!habits.length){list.innerHTML='<div class="empty"><p>No habits yet. Start with a suggested set, or add your own below.</p><button class="primary" type="button" id="seedBtn">Add suggested habits</button></div>';$("barFill").style.width="0";$("cnt").textContent="";return}
+  const sorted=[...habits].sort((a,b)=>a.order-b.order);let done=0;
+  list.innerHTML=sorted.map(h=>{
+    const set=daysOf(h),on=set.has(tk);if(on)done++;const s=streaks(h,set);
+    const freq=h.target>=7?"Every day":h.target+"× a week · "+weekCount(set,monday(t))+"/"+h.target+" this week";
+    let dots="";for(let i=13;i>=0;i--){const d=addDays(t,-i),k=key(d),o=set.has(k);dots+='<button type="button" class="dot'+(o?" on":"")+(i===0?" today":"")+'" data-id="'+esc(h.id)+'" data-day="'+k+'" aria-label="'+esc(h.name)+", "+d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})+(o?", done":", not done")+'"></button>'}
+    return '<div class="h"><div class="row"><div class="info"><div class="nm">'+esc(h.name)+'</div><div class="meta">'+esc(freq)+' · best '+s.best+'</div></div>'+
+      '<div class="stk"><b class="'+(s.cur?"":"zero")+'">'+s.cur+'</b><span>'+s.unit+'</span></div>'+
+      '<button type="button" class="tick'+(on?" on":"")+'" data-id="'+esc(h.id)+'" data-day="'+tk+'" aria-pressed="'+on+'" aria-label="'+esc(h.name)+' today">'+CHECK+'</button></div>'+
+      '<div class="dots">'+dots+'</div><div class="dlab"><span>2 weeks ago</span><span>Today</span></div>'+
+      '<button type="button" class="rm" data-rm="'+esc(h.id)+'">Remove habit</button></div>';
+  }).join("");
+  $("barFill").style.width=Math.round(done/sorted.length*100)+"%";$("cnt").textContent=done+" of "+sorted.length+" done";
+}
+
+/* ---------- actions ---------- */
+function toggle(id,day){const k=day+"|"+id,on=!log.has(k);on?log.add(k):log.delete(k);pendingLog.push({k,on});cache();render();queueSave()}
+function addHabit(name,target){
+  const id="h"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  habits.push({id,name,target,order:habits.reduce((m,h)=>Math.max(m,h.order),0)+1});pendingHabits=true;cache();render();queueSave();
+}
+function showSetup(on){$("setup").hidden=!on;$("app").hidden=on;if(on&&cfg){$("owner").value=cfg.owner;$("repo").value=cfg.repo;$("branch").value=cfg.branch;$("token").value=cfg.token}}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.id==="seedBtn"){SUGGESTED.forEach(([n,t])=>addHabit(n,t));return}
+  if(b.id==="setBtn"){showSetup($("setup").hidden);return}
+  if(b.id==="editBtn"){const on=document.body.classList.toggle("editing");b.textContent=on?"Done":"Edit";b.setAttribute("aria-pressed",on);return}
+  if(b.dataset.rm){habits=habits.filter(h=>h.id!==b.dataset.rm);pendingHabits=true;cache();render();queueSave();return}
+  if(b.dataset.id&&b.dataset.day&&loaded)toggle(b.dataset.id,b.dataset.day);
+});
+$("addForm").addEventListener("submit",e=>{e.preventDefault();const n=$("hname").value.trim();if(!n||!loaded)return;addHabit(n,Number($("htarget").value));$("hname").value="";$("htarget").value="7"});
+$("setForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  cfg={owner:$("owner").value.trim(),repo:$("repo").value.trim(),branch:$("branch").value.trim()||"main",token:$("token").value.trim()};
+  $("setMsg").textContent="Checking…";
+  try{
+    const r=await fetch("https://api.github.com/repos/"+encodeURIComponent(cfg.owner)+"/"+encodeURIComponent(cfg.repo),{headers:{"Authorization":"Bearer "+cfg.token,"Accept":"application/vnd.github+json"}});
+    if(!r.ok)throw new Error(r.status===404?"Repo not found, or the token can't see it.":"GitHub said "+r.status+". Check the token.");
+    const j=await r.json();if(!j.private&&!confirm("This repo is public. Your habit data will be visible to anyone. Continue?"))return;
+    lsSet(CFG,cfg);localStorage.removeItem(CACHE);habits=[];log=new Set();loaded=false;
+    $("setMsg").textContent="";showSetup(false);await load();
+  }catch(err){$("setMsg").textContent=err.message}
+});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cfg&&!saving&&!pendingLog.length&&!pendingHabits)load()});
+
+$("date").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
+if(!cfg)showSetup(true);else load();
+}
+</script>
+</body>
+</html>
